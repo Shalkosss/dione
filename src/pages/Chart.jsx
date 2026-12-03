@@ -20,7 +20,7 @@ import { supportResistance, trendlines, volumeProfile } from "../lib/levels.js";
 import { enrichCandles, visibleStart, splitHeld, withTrendlines, WARMUP_DAYS } from "../lib/chartData.js";
 import { positionPlan, levelsFromThesis, effectiveLevels } from "../lib/positionStats.js";
 import { useLiveTheses } from "../lib/useLiveTheses.js";
-import { useLedger, ACCOUNTS } from "../store/LedgerContext.jsx";
+import { useLedger } from "../store/LedgerContext.jsx";
 
 const STORAGE_KEY = "dione:chart:lastTicker";
 const PREFS_KEY = "dione:chart:prefs";
@@ -101,7 +101,7 @@ export default function Chart() {
   const [err, setErr] = useState(null);
   const [show, setShow] = useState(DEFAULT_SHOW);
   const [prefs, setPrefs] = useState(loadPrefs);
-  const { account, activeId } = useLedger();
+  const { account, activeId, accountLabel } = useLedger();
   const theses = useLiveTheses();
 
   const [searchParams] = useSearchParams();
@@ -213,7 +213,7 @@ export default function Chart() {
         </div>
       )}
 
-      {position && last && show.position && <PositionStrip plan={plan} levels={levels} price={last.close} accountLabel={ACCOUNTS[activeId].label} />}
+      {position && last && show.position && <PositionStrip plan={plan} levels={levels} price={last.close} accountLabel={accountLabel(activeId)} />}
 
       {rows.length > 0 && (
         <Panel title={`Precio · ${prefs.mode === "candles" ? "velas" : "línea"} · SMA 50 (azul) / 200 (ámbar)`} right={show.wyckoff ? `${events.length} eventos Wyckoff` : null}>

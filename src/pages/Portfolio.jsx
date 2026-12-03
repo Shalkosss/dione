@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { C, mono, btn, panel } from "../theme.js";
-import { useLedger, ACCOUNTS } from "../store/LedgerContext.jsx";
+import { useLedger } from "../store/LedgerContext.jsx";
 import { usePortfolioData } from "../lib/usePortfolioData.js";
 import { buildExampleOrders } from "../lib/exampleBook.js";
 import { totalReturn } from "../lib/perf.js";
@@ -15,6 +15,7 @@ import BenchmarkEditor from "../components/portfolio/BenchmarkEditor.jsx";
 import { Positions, Blotter } from "../components/portfolio/Positions.jsx";
 import SyncBar from "../components/portfolio/SyncBar.jsx";
 import PositionMonitor from "../components/portfolio/PositionMonitor.jsx";
+import { PendingOrders } from "../components/portfolio/PendingOrders.jsx";
 
 const signedPct = (v, d = 2) => (v == null ? "—" : `${v >= 0 ? "+" : ""}${(v * 100).toFixed(d)}%`);
 const tone = (v) => (v == null ? C.muted : v >= 0 ? C.pos : C.neg);
@@ -75,7 +76,7 @@ function Welcome({ onExample, busy, error }) {
 // Módulo 1: la cartera ficticia contra sus benchmarks, con sectores, mandato y órdenes.
 export default function Portfolio() {
   const data = usePortfolioData();
-  const { account, activeId, placeOrders, removeTransaction, resetAccount } = useLedger();
+  const { account, activeId, accountLabel, placeOrders, removeTransaction, resetAccount } = useLedger();
   const [params, setParams] = useSearchParams();
   const [prefill, setPrefill] = useState(null);
   const [showRefs, setShowRefs] = useState(false);
@@ -118,7 +119,7 @@ export default function Portfolio() {
   }
 
   function handleReset() {
-    if (window.confirm(`¿Borrar todas las órdenes de la cuenta ${ACCOUNTS[activeId].label}? No se puede deshacer.`)) resetAccount();
+    if (window.confirm(`¿Borrar todas las órdenes de la cuenta ${accountLabel(activeId)}? No se puede deshacer.`)) resetAccount();
   }
 
   return (
@@ -150,6 +151,8 @@ export default function Portfolio() {
         <SectorTilt valued={valued} />
       </div>
 
+      <PendingOrders cash={valued.cash} />
+      <div style={{ height: 12 }} />
       {data.hasTrades && <PositionMonitor valued={valued} prices={data.prices} nav={valued.total} />}
 
       {notice && data.hasTrades &&<div style={{ ...panel, borderColor: C.amber, color: C.amber, marginBottom: 12, fontSize: 12 }}>{notice}</div>}
@@ -157,7 +160,7 @@ export default function Portfolio() {
 
       {data.hasTrades && (
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 10 }}>
-          <button onClick={handleReset} style={{ ...btn, background: "transparent", color: C.muted, fontSize: 10 }}>VACIAR CUENTA {ACCOUNTS[activeId].label.toUpperCase()}</button>
+          <button onClick={handleReset} style={{ ...btn, background: "transparent", color: C.muted, fontSize: 10 }}>VACIAR CUENTA {accountLabel(activeId).toUpperCase()}</button>
         </div>
       )}
     </div>

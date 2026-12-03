@@ -44,12 +44,17 @@ export function useLedgerSync(state, setState) {
   // Adopta la cuenta del servidor, salvo que el libro local haya cambiado
   // mientras viajaba el pedido: en ese caso registra la versión, deja la
   // cuenta pendiente y pide otra vuelta.
+  // `snapshot` null = cuenta que solo existe en Supabase (cartera creada en otro lado).
   const adoptAccount = useCallback((id, remote, snapshot) => {
+    const differs = (a) => snapshot && (a.transactions !== snapshot.transactions || a.initialCash !== snapshot.initialCash || a.pending !== snapshot.pending);
     const current = stateRef.current.accounts[id];
-    if (current.transactions !== snapshot.transactions || current.initialCash !== snapshot.initialCash) rerun.current = true;
+    if (current && differs(current)) rerun.current = true;
     setState((s) => {
-      const changed = s.accounts[id].transactions !== snapshot.transactions || s.accounts[id].initialCash !== snapshot.initialCash;
-      const accounts = changed ? s.accounts : { ...s.accounts, [id]: { initialCash: remote.initialCash, transactions: remote.transactions } };
+      const changed = Boolean(s.accounts[id] && differs(s.accounts[id]));
+      const fresh = { initialCash: remote.initialCash, transactions: remote.transactions };
+      if (remote.label) fresh.label = remote.label;
+      if (Array.isArray(remote.pending)) fresh.pending = remote.pending;
+      const accounts = changed ? s.accounts : { ...s.accounts, [id]: fresh };
       return { ...s, accounts, sync: { ...s.sync, [id]: { version: remote.version, pending: changed } } };
     });
   }, [setState]);
@@ -57,7 +62,7 @@ export function useLedgerSync(state, setState) {
   const pushAccount = useCallback(async (id, baseVersion, token) => {
     const snapshot = stateRef.current.accounts[id];
     try {
-      const { account } = await putAccount(id, { baseVersion, initialCash: snapshot.initialCash, transactions: snapshot.transactions }, token);
+      const { account } = await putAccount(id, { baseVersion, initialCash: snapshot.initialCash, transactions: snapshot.transactions, pending: snapshot.pending }, token);
       adoptAccount(id, account, snapshot);
       return null;
     } catch (e) {
@@ -99,6 +104,10 @@ export function useLedgerSync(state, setState) {
           if (conflictWith) found[id] = conflictWith;
         }
         if (action === "conflict") found[id] = remoteAccount;
+      }
+      // Carteras que están en Supabase y todavía no en este navegador.
+      for (const [id, remoteAccount] of Object.entries(remote.accounts || {})) {
+        if (!stateRef.current.accounts[id]) adoptAccount(id, remoteAccount, null);
       }
       await syncBenchmarks(remote.benchmarks || null, token);
       setConflicts(found);

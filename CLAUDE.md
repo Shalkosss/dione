@@ -51,7 +51,7 @@ discutirlo antes. El proyecto es deliberadamente minimalista.
 | `lib/` | Lógica del servidor, pura cuando se puede: scoring, EDGAR, Yahoo, tracker de tesis |
 | `migrations/` | SQL para pegar en el editor de Supabase, numerado |
 | `tests/` | Tests de vitest |
-| `scripts/` | Utilidades de línea de comando (`docs-check`, `thesis-import`, `ledger-order`, `scan-short`, `thesis-backfill-check`) |
+| `scripts/` | Utilidades de línea de comando (`docs-check`, `thesis-import`, `ledger-order`, `ledger-portfolio`, `scan-short`, `thesis-backfill-check`) |
 | `.claude/skills/` | Skills del proyecto: `deep` (corre `/deep` con datos en vivo y sube la tesis) y `orden` (registra una compra o venta que el usuario reporta) |
 | `project-docs/` | Documentos del método DIONE v4.1 |
 | `research/` | Laboratorio en Python, fuera de la web (`backtest_2026_11/`, `pead_2026_11/`, `quality_2026_11/`, `smallmid_2026_11/`, `megacap_2026_11/`). Entorno propio en `research/.venv` (no se commitea) |
@@ -86,6 +86,17 @@ Desde Claude Code, `npm run ledger:order -- buy JMKE 10 --price 100 --account re
 (`scripts/ledger-order.mjs`, `lib/ledgerOrder.js`) baja el libro, valida la orden con
 las mismas reglas y lo sube con su versión; el navegador lo adopta al sincronizar.
 
+**Varias carteras y órdenes límite** (3-dic-2026, `migrations/005_portfolios.sql`):
+además de paper y real se pueden crear carteras (una por tesis o idea, por
+ejemplo `ia-dic`) con el "+" de la barra de cuentas o con
+`npm run ledger:portfolio -- new ia-dic --label "IA dic-26" --cash 3000`. Cada
+cuenta guarda sus órdenes límite pendientes (`pending`, `lib/pendingOrders.js`):
+monto en USD, límite, stop, take profit y vencimiento. El panel "Órdenes
+pendientes" de Portafolio muestra cuánto falta para el límite; "Ejecutada" la
+pasa al libro como compra con su stop y TP. Por CLI: `limit`, `fill`, `cancel`,
+`show` (`lib/portfolioCli.js`); puede haber varios tramos del mismo ticker y
+`--limit` elige cuál.
+
 ## ENDPOINTS
 
 | Endpoint | Qué hace |
@@ -106,6 +117,7 @@ las mismas reglas y lo sube con su versión; el navegador lo adopta al sincroniz
 | `GET /api/theses/stats` | Métricas de eficiencia (lo atiende `api/theses/[id].js`) |
 | `GET /api/theses/ledger` | Libro de órdenes de las dos cuentas y carteras de referencia. Exige `THESES_TOKEN` (`lib/ledgerApi.js`) |
 | `PUT /api/theses/ledger?account=paper` | Reemplaza el libro de una cuenta con control de versión (`baseVersion`). 409 si otro escribió antes |
+| `PUT /api/theses/ledger?resource=accounts` | Crea una cartera `{ id, label, initialCash }` (migración 005). 409 si el id existe |
 | `PUT /api/theses/ledger?resource=benchmarks` | Guarda la lista completa de carteras de referencia |
 | `PUT /api/theses/ledger?resource=macro` | Guarda la vista sectorial de `/macro` (sobre, neutral, bajo) en la fila `macro_view`. Exige token. `/api/sectors` y `/api/scan` la devuelven como `macroView` |
 
@@ -138,7 +150,7 @@ Todos se protegen con `Authorization: Bearer $CRON_SECRET`.
 | `symbol_metadata` | Cache de sector e industria (`001_symbol_metadata.sql`) | `lib/finnhub.js` |
 | `theses` | Una fila por tesis: bloque v2 más estado del tracker (`002_theses.sql`) | `POST /api/theses`, `refresh-theses` |
 | `thesis_marks` | Una fila por tesis y día: precio, SPY, ETF sectorial, estado | `refresh-theses` |
-| `ledger_accounts` | Una fila por cuenta (paper, real): capital inicial y versión (`003_transactions.sql`) | `ledger_replace()` |
+| `ledger_accounts` | Una fila por cuenta (paper, real y las carteras creadas): capital inicial, versión, `label` y órdenes `pending` (`003`, `005_portfolios.sql`) | `ledger_replace()`, `PUT ?resource=accounts` |
 | `transactions` | Una fila por movimiento del libro, en orden (`pos`). `stop` y `target` de cada compra desde `004_transaction_levels.sql` | `ledger_replace()` |
 | `benchmark_portfolios` | Carteras de referencia (Claude, Grok…) con sus pesos | `PUT /api/theses/ledger` |
 | `thesis_log` | Tabla vieja (v1). `002_theses.sql` migra sus filas a `theses`. Ya no se usa | nadie |

@@ -9,11 +9,21 @@ const json = (token) => ({ ...auth(token), "Content-Type": "application/json" })
 export const fetchLedger = (token) => request("/api/theses/ledger", { headers: auth(token) });
 
 // Reemplaza el libro de una cuenta. baseVersion null = forzar sin comprobar versión.
-export function putAccount(accountId, { baseVersion, initialCash, transactions }, token) {
+// `pending` solo viaja si la cuenta lo tiene (sin la migración 005 no se manda).
+export function putAccount(accountId, { baseVersion, initialCash, transactions, pending }, token) {
   return request(`/api/theses/ledger?account=${encodeURIComponent(accountId)}`, {
     method: "PUT",
     headers: json(token),
-    body: JSON.stringify({ baseVersion, initialCash, transactions }),
+    body: JSON.stringify({ baseVersion, initialCash, transactions, ...(Array.isArray(pending) ? { pending } : {}) }),
+  });
+}
+
+// Alta de una cartera nueva (migración 005).
+export function createAccountApi({ id, label, initialCash }, token) {
+  return request("/api/theses/ledger?resource=accounts", {
+    method: "PUT",
+    headers: json(token),
+    body: JSON.stringify({ id, label, initialCash }),
   });
 }
 

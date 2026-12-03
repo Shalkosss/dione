@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { C, mono, btn, input } from "../../theme.js";
-import { useLedger, ACCOUNTS } from "../../store/LedgerContext.jsx";
+import { useLedger } from "../../store/LedgerContext.jsx";
 import { saveToken } from "../../lib/thesisApi.js";
 
 const TONE = { invalid: C.neg, synced: C.pos, syncing: C.accent, pending: C.amber, conflict: C.neg, needToken: C.amber, unavailable: C.amber, local: C.muted };
@@ -8,7 +8,7 @@ const TONE = { invalid: C.neg, synced: C.pos, syncing: C.accent, pending: C.ambe
 // Línea de estado de la sincronización con Supabase, con el token y la
 // resolución de conflictos (cuando este navegador y el servidor no coinciden).
 export default function SyncBar() {
-  const { sync, transactionCount } = useLedger();
+  const { sync, transactionCount, accountLabel } = useLedger();
   const account = (id) => transactionCount(id);
   const [token, setToken] = useState("");
   const askToken = sync.status === "local" || sync.status === "needToken";
@@ -29,7 +29,7 @@ export default function SyncBar() {
 
       {Object.entries(sync.conflicts).map(([accountId, remote]) => (
         <span key={accountId} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
-          <span>· {ACCOUNTS[accountId]?.label}: aquí {account(accountId)} movimientos, en Supabase {remote.transactions.length}</span>
+          <span>· {accountLabel(accountId)}: aquí {account(accountId)} movimientos, en Supabase {remote.transactions.length}</span>
           <button onClick={() => sync.resolve(accountId, "server")} style={{ ...small, color: C.accent, borderColor: C.accent }}>USAR SUPABASE</button>
           <button onClick={() => sync.resolve(accountId, "local")} style={small}>SUBIR ESTE NAVEGADOR</button>
         </span>

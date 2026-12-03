@@ -7,6 +7,7 @@ vi.mock("../lib/ledgerStore.js", () => ({
   readAccount: vi.fn(),
   replaceAccount: vi.fn(),
   replaceBenchmarks: vi.fn(),
+  createAccount: vi.fn(),
 }));
 const store = await import("../lib/ledgerStore.js");
 const { handleLedger } = await import("../lib/ledgerApi.js");
@@ -152,8 +153,12 @@ describe("handleLedger", () => {
     expect(res.statusCode).toBe(503);
   });
 
-  it("PUT a una cuenta desconocida da 400", async () => {
-    const res = mockRes();
+  it("PUT a una cuenta inválida o inexistente da 400", async () => {
+    let res = mockRes();
+    await handleLedger(req("PUT", { account: "Con Espacio" }, { baseVersion: 0, transactions: [] }), res);
+    expect(res.statusCode).toBe(400);
+    store.readAccount.mockResolvedValueOnce(null);
+    res = mockRes();
     await handleLedger(req("PUT", { account: "otra" }, { baseVersion: 0, transactions: [] }), res);
     expect(res.statusCode).toBe(400);
   });
@@ -193,6 +198,39 @@ describe("handleLedger", () => {
     await handleLedger(req("PUT", { resource: "benchmarks" }, { benchmarks: list }), res);
     expect(res.statusCode).toBe(200);
     expect(res.body.data.benchmarks).toHaveLength(1);
+  });
+
+  it("PUT ?resource=accounts crea una cartera; id repetido da 409", async () => {
+    store.createAccount.mockResolvedValueOnce({ id: "ia-dic", label: "IA dic-26", initialCash: 3000, version: 0, transactions: [], pending: [] });
+    let res = mockRes();
+    await handleLedger(req("PUT", { resource: "accounts" }, { id: "ia-dic", label: "IA dic-26", initialCash: 3000 }), res);
+    expect(res.statusCode).toBe(200);
+    expect(store.createAccount).toHaveBeenCalledWith({ id: "ia-dic", label: "IA dic-26", initialCash: 3000 });
+    store.createAccount.mockRejectedValueOnce(Object.assign(new Error("x"), { code: "CONFLICT" }));
+    res = mockRes();
+    await handleLedger(req("PUT", { resource: "accounts" }, { id: "ia-dic", label: "IA dic-26", initialCash: 3000 }), res);
+    expect(res.statusCode).toBe(409);
+    res = mockRes();
+    await handleLedger(req("PUT", { resource: "accounts" }, { id: "IA DIC", label: "", initialCash: 0 }), res);
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("PUT con pending valida y lo pasa al RPC; sin migración 005 da 503", async () => {
+    store.readAccount.mockResolvedValue(account([], 3));
+    store.replaceAccount.mockResolvedValue(4);
+    const order = { id: "ord-0001", ticker: "NET", date: "2026-12-03", limit: 368, usd: 350, stop: 324, target: 455 };
+    let res = mockRes();
+    await handleLedger(req("PUT", { account: "ia-dic" }, { baseVersion: 3, transactions: [], pending: [order] }), res);
+    expect(res.statusCode).toBe(200);
+    expect(store.replaceAccount).toHaveBeenCalledWith(expect.objectContaining({ account: "ia-dic", pending: [order] }));
+    res = mockRes();
+    await handleLedger(req("PUT", { account: "ia-dic" }, { baseVersion: 3, pending: [{ ...order, stop: 400 }] }), res);
+    expect(res.statusCode).toBe(400);
+    store.replaceAccount.mockRejectedValueOnce(Object.assign(new Error("x"), { code: "NOT_MIGRATED_005" }));
+    res = mockRes();
+    await handleLedger(req("PUT", { account: "ia-dic" }, { baseVersion: 3, pending: [order] }), res);
+    expect(res.statusCode).toBe(503);
+    expect(res.body.data.code).toBe("LEDGER_NOT_MIGRATED_005");
   });
 
   it("método no admitido da 405 con Allow", async () => {

@@ -23,8 +23,8 @@ describe('parseOrderArgs', () => {
     expect(r.account).toBe('paper');
   });
 
-  it('exige precio y cantidad, y cuenta conocida', () => {
-    const r = parseOrderArgs(['buy', 'JMKE', '--account', 'otra'], TODAY);
+  it('exige precio y cantidad, y un id de cuenta válido', () => {
+    const r = parseOrderArgs(['buy', 'JMKE', '--account', 'Otra Cuenta'], TODAY);
     expect(r.errors.join(' ')).toMatch(/cantidad/);
     expect(r.errors.join(' ')).toMatch(/precio/);
     expect(r.errors.join(' ')).toMatch(/cuenta/);

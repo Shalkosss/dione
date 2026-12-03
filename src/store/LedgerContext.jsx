@@ -2,10 +2,14 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { validateInBook, ledgerIssues } from "../lib/ledger.js";
 import { positionPlan, levelsTransactionId } from "../lib/positionStats.js";
 import { useLedgerSync } from "./useLedgerSync.js";
+import { fillPending as pendingToBuy, normalizePending } from "../../lib/pendingOrders.js";
+import { loadToken } from "../lib/thesisApi.js";
+import { createAccountApi } from "../lib/ledgerApi.js";
 
-/* Portafolio ficticio: dos cuentas (paper y real) con su libro de órdenes, y
-   las carteras de referencia para comparar. La copia de trabajo vive en
-   localStorage; con token se sincroniza con Supabase (useLedgerSync.js). */
+/* Portafolio ficticio: cuentas paper y real más las carteras que se creen
+   (migración 005), cada una con su libro de órdenes y sus órdenes límite
+   pendientes, y las carteras de referencia para comparar. La copia de trabajo
+   vive en localStorage; con token se sincroniza con Supabase (useLedgerSync.js). */
 
 const STORAGE_KEY = "dione:ledger:v1";
 const today = () => new Date().toISOString().slice(0, 10);
@@ -14,6 +18,9 @@ export const ACCOUNTS = {
   paper: { label: "Paper", initialCash: 1000000 },
   real: { label: "Real", initialCash: 5000 },
 };
+
+// Nombre visible de una cuenta: el que trae del servidor o el de las base.
+export const accountLabelOf = (id, acc) => acc?.label || ACCOUNTS[id]?.label || id;
 
 const DEFAULT_STATE = {
   active: "paper",
@@ -64,6 +71,31 @@ export function LedgerProvider({ children }) {
   const { scheduleSync } = sync;
 
   const setActive = useCallback((id) => setState((s) => (s.accounts[id] ? { ...s, active: id } : s)), []);
+
+  const accountList = useMemo(
+    () => Object.entries(state.accounts).map(([id, a]) => ({ id, label: accountLabelOf(id, a) })),
+    [state.accounts],
+  );
+  const accountLabel = useCallback((id) => accountLabelOf(id, state.accounts[id]), [state.accounts]);
+
+  // Alta de una cartera: se crea primero en Supabase (necesita token) y
+  // después se agrega aquí con la versión que devolvió el servidor.
+  const createAccount = useCallback(async ({ id, label, initialCash }) => {
+    const token = loadToken();
+    if (!token) return { ok: false, errors: ["Para crear una cartera hace falta el token (barra de sincronización)"] };
+    try {
+      const { account: acc } = await createAccountApi({ id, label, initialCash }, token);
+      setState((s) => ({
+        ...s,
+        active: acc.id,
+        accounts: { ...s.accounts, [acc.id]: { label: acc.label, initialCash: acc.initialCash, transactions: acc.transactions, pending: acc.pending || [] } },
+        sync: { ...s.sync, [acc.id]: { version: acc.version, pending: false } },
+      }));
+      return { ok: true, errors: [] };
+    } catch (e) {
+      return { ok: false, errors: [e.details?.errors?.[0] || e.message] };
+    }
+  }, []);
 
   // Toda escritura va a la cuenta que se validó (`activeId` capturado), nunca a
   // "la activa en ese momento": así un cambio de cuenta a mitad de una operación
@@ -133,6 +165,29 @@ export function LedgerProvider({ children }) {
     return { ok: true, errors: [] };
   }, [account, activeId, updateAccount]);
 
+  // Órdenes límite pendientes de la cuenta activa.
+  const addPending = useCallback((raw) => {
+    const r = normalizePending({ ...raw, id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}` });
+    if (!r.ok) return r;
+    updateAccount(activeId, (a) => ({ pending: [...(a.pending || []).filter((o) => !(o.ticker === r.order.ticker && o.limit === r.order.limit)), r.order] }));
+    return { ok: true, errors: [] };
+  }, [activeId, updateAccount]);
+
+  const cancelPending = useCallback((id) => {
+    updateAccount(activeId, (a) => ({ pending: (a.pending || []).filter((o) => o.id !== id) }));
+  }, [activeId, updateAccount]);
+
+  // La orden se ejecutó en el broker: pasa al libro como compra con su stop y take profit.
+  const fillPending = useCallback((id, { price, date }) => {
+    const order = (account.pending || []).find((o) => o.id === id);
+    if (!order) return { ok: false, errors: ["La orden ya no está pendiente"] };
+    const tx = pendingToBuy(order, { price, date, id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}` });
+    const check = validateInBook(account.initialCash, account.transactions, tx);
+    if (!check.ok) return check;
+    updateAccount(activeId, (a) => ({ transactions: [...a.transactions, tx], pending: (a.pending || []).filter((o) => o.id !== id) }));
+    return { ok: true, errors: [] };
+  }, [account, activeId, updateAccount]);
+
   const resetAccount = useCallback(() => updateAccount(activeId, () => ({ transactions: [] })), [activeId, updateAccount]);
 
   const setInitialCash = useCallback((initialCash) => {
@@ -157,8 +212,9 @@ export function LedgerProvider({ children }) {
     benchmarks: state.benchmarks,
     sync,
     transactionCount,
+    accountList, accountLabel, createAccount, addPending, cancelPending, fillPending,
     setActive, placeOrder, placeOrders, removeTransaction, setPositionLevels, resetAccount, setInitialCash, saveBenchmark, removeBenchmark,
-  }), [state, account, activeId, sync, transactionCount, setActive, placeOrder, placeOrders, removeTransaction, setPositionLevels, resetAccount, setInitialCash, saveBenchmark, removeBenchmark]);
+  }), [state, account, activeId, sync, transactionCount, accountList, accountLabel, createAccount, addPending, cancelPending, fillPending, setActive, placeOrder, placeOrders, removeTransaction, setPositionLevels, resetAccount, setInitialCash, saveBenchmark, removeBenchmark]);
 
   return <LedgerContext.Provider value={value}>{children}</LedgerContext.Provider>;
 }

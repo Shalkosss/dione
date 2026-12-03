@@ -3,20 +3,30 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { C, mono } from "../theme.js";
 import { NAV_ITEMS, findNavItem } from "./nav.js";
 import { useMarketClock, useTheme } from "../lib/useShell.js";
-import { useLedger, ACCOUNTS } from "../store/LedgerContext.jsx";
+import { useLedger } from "../store/LedgerContext.jsx";
 import CommandLine from "./shell/CommandLine.jsx";
 import TickerTape from "./shell/TickerTape.jsx";
 import Icon from "./icons.jsx";
 
+// Cuenta o cartera activa. "+" crea una cartera nueva en Supabase (necesita token).
 function AccountSwitch() {
-  const { activeId, setActive } = useLedger();
+  const { activeId, setActive, accountList, createAccount } = useLedger();
+  async function addAccount() {
+    const label = window.prompt("Nombre de la cartera nueva (por ejemplo: IA dic-26)");
+    if (!label?.trim()) return;
+    const cash = Number(String(window.prompt("Capital inicial en USD", "1000") || "").replace(",", "."));
+    const id = label.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24);
+    const r = await createAccount({ id, label: label.trim(), initialCash: cash });
+    if (!r.ok) window.alert(r.errors[0]);
+  }
   return (
     <div style={{ display: "inline-flex" }} title="Cuenta activa: cada una tiene su propio libro de órdenes">
-      {Object.entries(ACCOUNTS).map(([id, acc]) => (
+      {accountList.map(({ id, label }) => (
         <button key={id} className="dione-chip" data-active={activeId === id} onClick={() => setActive(id)} style={{ marginLeft: -1 }}>
-          {acc.label.toUpperCase()}
+          {label.toUpperCase()}
         </button>
       ))}
+      <button className="dione-chip" onClick={addAccount} title="Nueva cartera" style={{ marginLeft: -1 }}>+</button>
     </div>
   );
 }
@@ -39,7 +49,7 @@ export default function Layout({ children }) {
   const navigate = useNavigate();
   const { theme, toggle: toggleTheme } = useTheme();
   const status = useMarketClock();
-  const { activeId, account } = useLedger();
+  const { activeId, account, accountLabel } = useLedger();
   const [focusSignal, setFocusSignal] = useState(0);
 
   const onKey = useCallback((e) => {
@@ -98,7 +108,7 @@ export default function Layout({ children }) {
 
       <footer style={{ position: "sticky", bottom: 0, zIndex: 20, display: "flex", gap: 18, alignItems: "center", padding: "4px 14px", borderTop: `1px solid ${C.border}`, background: C.panel, fontFamily: mono, fontSize: 10.5, color: C.muted, whiteSpace: "nowrap", overflow: "hidden" }}>
         <span style={{ color: C.accent }}>{page ? `${page.key} ${page.label.toUpperCase()}` : "DIONE"}</span>
-        <span>CUENTA {ACCOUNTS[activeId].label.toUpperCase()} · {account.transactions.length} órdenes · ficticia</span>
+        <span>CUENTA {accountLabel(activeId).toUpperCase()} · {account.transactions.length} órdenes · ficticia</span>
         <span className="dione-hide-narrow">{page?.hint}</span>
         <span style={{ flex: 1 }} />
         <span className="dione-hide-narrow">Alt+1…7 módulos · Ctrl+K comando</span>
