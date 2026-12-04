@@ -21,7 +21,7 @@ async function download(ticker, calDays) {
     // Es el mismo precio al que se registran las órdenes, así que cartera y
     // benchmarks quedan medidos en la misma base (retorno de precio).
     return result.timestamp
-      .map((ts, i) => ({ date: isoDate(ts), close: quote.close?.[i], rawClose: quote.close?.[i], high: quote.high?.[i], low: quote.low?.[i], volume: quote.volume?.[i] }))
+      .map((ts, i) => ({ date: isoDate(ts), open: quote.open?.[i], close: quote.close?.[i], rawClose: quote.close?.[i], high: quote.high?.[i], low: quote.low?.[i], volume: quote.volume?.[i] }))
       .filter((c) => Number.isFinite(c.close) && c.close > 0);
   } catch {
     return []; // sin red o ticker desconocido: la página muestra "sin datos"

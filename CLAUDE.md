@@ -92,8 +92,13 @@ ejemplo `ia-dic`) con el "+" de la barra de cuentas o con
 `npm run ledger:portfolio -- new ia-dic --label "IA dic-26" --cash 3000`. Cada
 cuenta guarda sus órdenes límite pendientes (`pending`, `lib/pendingOrders.js`):
 monto en USD, límite, stop, take profit y vencimiento. El panel "Órdenes
-pendientes" de Portafolio muestra cuánto falta para el límite; "Ejecutada" la
-pasa al libro como compra con su stop y TP. Por CLI: `limit`, `fill`, `cancel`,
+pendientes" de Portafolio muestra cuánto falta para el límite. Ejecución
+automática (4-dic-2026, `autoFillAccount`): desde el día en que se carga hasta
+que vence, el primer día cuyo mínimo toca el límite la orden pasa al libro al
+límite, o a la apertura si abrió por debajo. La aplican el navegador
+(`src/store/useAutoFill.js`) y el cron `refresh-theses` (`lib/pendingRefresh.js`);
+el id fijo `auto-<orden>` evita compras dobles. "Ejecutada" queda para anotar
+un precio real distinto. Por CLI: `limit`, `fill`, `cancel`,
 `show` (`lib/portfolioCli.js`); puede haber varios tramos del mismo ticker y
 `--limit` elige cuál.
 
@@ -137,7 +142,7 @@ función existente.
 | 11:00 | `refresh-smart-money` | Insiders desde el Form 4 de EDGAR (top 100, compras y ventas en mercado abierto; corta a los 110 s), analistas por Finnhub solo con key, y barrido de resultados de las últimas 5 sesiones |
 | 12:00 | `refresh-universe` | Rewrite a `refresh-gems?part=universe` (`lib/universeRefresh.js`): lista de NYSE y Nasdaq de la SEC, fundamentales EDGAR, precios por Yahoo spark (20 por pedido) y sectores del cache. No toca el snapshot `latest` |
 | 13:00 y 14:00 | `refresh-universe-tech-1` y `-2` | Rewrites a `refresh-technical?part=1` y `?part=2` (`lib/universeTechRefresh.js`): tendencia v4 de las invertibles fuera del snapshot de calidad, mitad cada una, en filas `universe_tech_1` y `_2`. El percentil se mide contra el universo de calidad sin entrar en él |
-| 22:00 | `refresh-theses` | Tracker: reproduce cada tesis con velas de Yahoo. Sin LLM |
+| 22:00 | `refresh-theses` | Tracker: reproduce cada tesis con velas de Yahoo. Sin LLM. Después ejecuta las órdenes límite pendientes que el precio tocó |
 
 Todos se protegen con `Authorization: Bearer $CRON_SECRET`.
 

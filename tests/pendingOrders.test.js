@@ -63,3 +63,36 @@ describe('fillPending', () => {
     expect(pendingCommitted([{ usd: 100 }, { usd: 250 }])).toBe(350);
   });
 });
+
+import { autoFillOrder, autoFillAccount } from '../lib/pendingOrders.js';
+
+describe('ejecución automática', () => {
+  const order = normalizePending({ ...base, date: '2026-12-04' }).order; // límite 368, vence 9-dic
+  const k = (date, o, l) => ({ date, o, l });
+
+  it('ejecuta al límite el primer día que el mínimo lo toca', () => {
+    expect(autoFillOrder(order, [k('2026-12-04', 380, 370), k('2026-12-05', 369, 366)])).toEqual({ date: '2026-12-05', price: 368 });
+  });
+  it('con gap por debajo ejecuta a la apertura', () => {
+    expect(autoFillOrder(order, [k('2026-12-04', 360, 355)])).toEqual({ date: '2026-12-04', price: 360 });
+  });
+  it('ignora días antes de cargarla y después de vencer', () => {
+    expect(autoFillOrder(order, [k('2026-12-03', 360, 350), k('2026-12-10', 360, 350)])).toBeNull();
+    expect(autoFillOrder(order, [k('2026-12-04', 380, 370)])).toBeNull();
+  });
+  it('autoFillAccount pasa al libro lo ejecutado y respeta la caja', () => {
+    const wdc = normalizePending({ ...base, id: 'ord-0002', ticker: 'WDC', limit: 316, stop: 280, target: 418, usd: 400, date: '2026-12-04' }).order;
+    const acc = { initialCash: 500, transactions: [], pending: [order, wdc] };
+    const r = autoFillAccount(acc, { NET: [k('2026-12-04', 368.75, 365.8)], WDC: [k('2026-12-04', 312.97, 304.4)] });
+    expect(r.filled.map((t) => t.ticker)).toEqual(['NET']);
+    expect(r.filled[0]).toMatchObject({ id: 'auto-ord-0001', price: 368, stop: 324, target: 455 });
+    expect(r.skipped[0].ticker).toBe('WDC');
+    expect(r.pending.map((o) => o.ticker)).toEqual(['WDC']);
+    const rich = autoFillAccount({ ...acc, initialCash: 5000 }, { NET: [k('2026-12-04', 368.75, 365.8)], WDC: [k('2026-12-04', 312.97, 304.4)] });
+    expect(rich.filled.find((t) => t.ticker === 'WDC').price).toBe(312.97);
+    expect(rich.pending).toEqual([]);
+  });
+  it('sin toques no cambia nada', () => {
+    expect(autoFillAccount({ initialCash: 5000, transactions: [], pending: [order] }, {}).changed).toBe(false);
+  });
+});

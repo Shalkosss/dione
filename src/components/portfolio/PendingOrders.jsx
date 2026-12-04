@@ -12,10 +12,12 @@ const today = () => new Date().toISOString().slice(0, 10);
 const pct = (v) => (v == null ? "—" : `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%`);
 const EMPTY = { ticker: "", usd: "", limit: "", stop: "", target: "", validUntil: "" };
 
-// Órdenes límite puestas en el broker que todavía no se ejecutaron. Al
-// ejecutarse pasan al libro como compra con su stop y take profit.
+// Órdenes límite puestas en el broker que todavía no se ejecutaron. Cuando el
+// mínimo del día toca el límite pasan solas al libro (useAutoFill.js); "Ejecutada"
+// sirve para anotar un precio distinto antes de que eso pase.
 export function PendingOrders({ cash = 0 }) {
-  const { account, addPending, cancelPending, fillPending } = useLedger();
+  const { account, activeId, autoFill, addPending, cancelPending, fillPending } = useLedger();
+  const autoDone = (autoFill?.lastFilled || []).filter((t) => t.account === activeId);
   const orders = useMemo(() => account.pending || [], [account.pending]);
   const [prices, setPrices] = useState({});
   const [form, setForm] = useState(null);
@@ -75,6 +77,11 @@ export function PendingOrders({ cash = 0 }) {
         </form>
       )}
       {notice && <div style={{ padding: "6px 10px", color: C.amber, fontSize: 12 }}>{notice}</div>}
+      {autoDone.length > 0 && (
+        <div style={{ padding: "6px 10px", color: C.pos, fontSize: 12 }}>
+          Ejecutadas solas (el precio tocó el límite): {autoDone.map((t) => `${t.ticker} a ${t.price} el ${t.date}`).join(" · ")}. Ya están en Posiciones con su stop y take profit.
+        </div>
+      )}
       {orders.length === 0 ? (
         <div style={{ padding: 12, color: C.muted, fontSize: 12 }}>Sin órdenes límite. Las que dejes puestas en el broker se anotan aquí y pasan al libro cuando se ejecutan.</div>
       ) : (

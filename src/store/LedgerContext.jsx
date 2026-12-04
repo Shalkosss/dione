@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { validateInBook, ledgerIssues } from "../lib/ledger.js";
 import { positionPlan, levelsTransactionId } from "../lib/positionStats.js";
 import { useLedgerSync } from "./useLedgerSync.js";
+import { useAutoFill } from "./useAutoFill.js";
 import { fillPending as pendingToBuy, normalizePending } from "../../lib/pendingOrders.js";
 import { loadToken } from "../lib/thesisApi.js";
 import { createAccountApi } from "../lib/ledgerApi.js";
@@ -111,6 +112,9 @@ export function LedgerProvider({ children }) {
     scheduleSync();
   }, [scheduleSync]);
 
+  // Órdenes límite que el precio ya tocó: pasan solas al libro (useAutoFill.js).
+  const autoFill = useAutoFill(state.accounts, updateAccount);
+
   const updateBenchmarks = useCallback((change) => {
     setState((s) => ({ ...s, benchmarks: change(s.benchmarks), sync: { ...s.sync, benchmarks: { pending: true } } }));
     scheduleSync();
@@ -212,9 +216,9 @@ export function LedgerProvider({ children }) {
     benchmarks: state.benchmarks,
     sync,
     transactionCount,
-    accountList, accountLabel, createAccount, addPending, cancelPending, fillPending,
+    autoFill, accountList, accountLabel, createAccount, addPending, cancelPending, fillPending,
     setActive, placeOrder, placeOrders, removeTransaction, setPositionLevels, resetAccount, setInitialCash, saveBenchmark, removeBenchmark,
-  }), [state, account, activeId, sync, transactionCount, accountList, accountLabel, createAccount, addPending, cancelPending, fillPending, setActive, placeOrder, placeOrders, removeTransaction, setPositionLevels, resetAccount, setInitialCash, saveBenchmark, removeBenchmark]);
+  }), [state, account, activeId, sync, transactionCount, autoFill, accountList, accountLabel, createAccount, addPending, cancelPending, fillPending, setActive, placeOrder, placeOrders, removeTransaction, setPositionLevels, resetAccount, setInitialCash, saveBenchmark, removeBenchmark]);
 
   return <LedgerContext.Provider value={value}>{children}</LedgerContext.Provider>;
 }
